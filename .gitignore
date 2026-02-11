@@ -36,7 +36,6 @@ wheels/
 Thumbs.db
 
 # Project specific
-*.csv
 *.jpg
 *.jpeg
 *.png
