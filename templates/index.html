@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Attendance System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="main-container">
+        <header>
+            <h1>AI Attendance System</h1>
+            <div class="status-indicator" id="statusIndicator">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusText">Stopped</span>
+            </div>
+        </header>
+
+        <main>
+            <section class="controls">
+                <button id="startBtn" class="btn btn-success" onclick="startAttendance()">
+                    <span class="btn-icon">▶</span> Start Attendance
+                </button>
+                <button id="stopBtn" class="btn btn-danger" onclick="stopAttendance()" disabled>
+                    <span class="btn-icon">■</span> End Attendance
+                </button>
+                <button class="btn btn-info" onclick="refreshAttendance()">
+                    <span class="btn-icon">↻</span> Refresh
+                </button>
+            </section>
+
+            <section class="attendance-section">
+                <div class="section-header">
+                    <h2>Attendance Records</h2>
+                    <div class="record-count">
+                        Total Records: <span id="recordCount">0</span>
+                    </div>
+                </div>
+                
+                <div class="table-container">
+                    <table id="attendanceTable">
+                        <thead>
+                            <tr>
+                                <th>S.No</th>
+                                <th>Name</th>
+                                <th>Time</th>
+                            </tr>
+                        </thead>
+                        <tbody id="attendanceBody">
+                            <!-- Attendance records will be populated here -->
+                        </tbody>
+                    </table>
+                    
+                    <div id="noRecords" class="no-records" style="display: none;">
+                        <p>No attendance records found. Start attendance to begin recording.</p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="info-panel">
+                <div class="info-item">
+                    <strong>Last Updated:</strong> <span id="lastUpdated">Never</span>
+                </div>
+                <div class="info-item">
+                    <strong>System Status:</strong> <span id="systemStatus">Ready</span>
+                </div>
+            </section>
+        </main>
+
+        <div id="notification" class="notification"></div>
+    </div>
+
+    <script>
+        let isRunning = false;
+        let refreshInterval;
+
+        // Initialize the page
+        document.addEventListener('DOMContentLoaded', function() {
+            checkStatus();
+            loadAttendance();
+            startAutoRefresh();
+        });
+
+        // Start automatic refresh every 2 seconds
+        function startAutoRefresh() {
+            refreshInterval = setInterval(() => {
+                loadAttendance();
+                checkStatus();
+            }, 2000);
+        }
+
+        // Show notification
+        function showNotification(message, type = 'info') {
+            const notification = document.getElementById('notification');
+            notification.textContent = message;
+            notification.className = `notification ${type}`;
+            notification.style.display = 'block';
+            
+            setTimeout(() => {
+                notification.style.display = 'none';
+            }, 3000);
+        }
+
+        // Update status indicator
+        function updateStatus(running) {
+            isRunning = running;
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            const startBtn = document.getElementById('startBtn');
+            const stopBtn = document.getElementById('stopBtn');
+            const systemStatus = document.getElementById('systemStatus');
+
+            if (running) {
+                statusDot.className = 'status-dot running';
+                statusText.textContent = 'Running';
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+                systemStatus.textContent = 'Attendance Active';
+                systemStatus.className = 'status-active';
+            } else {
+                statusDot.className = 'status-dot stopped';
+                statusText.textContent = 'Stopped';
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+                systemStatus.textContent = 'Ready';
+                systemStatus.className = '';
+            }
+        }
+
+        // Check attendance status
+        async function checkStatus() {
+            try {
+                const response = await fetch('/status');
+                const data = await response.json();
+                updateStatus(data.status === 'running');
+            } catch (error) {
+                console.error('Error checking status:', error);
+            }
+        }
+
+        // Start attendance
+        async function startAttendance() {
+            try {
+                const response = await fetch('/start', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    showNotification('Attendance started successfully!', 'success');
+                    updateStatus(true);
+                    loadAttendance();
+                } else {
+                    showNotification(data.message || 'Failed to start attendance', 'error');
+                }
+            } catch (error) {
+                console.error('Error starting attendance:', error);
+                showNotification('Failed to start attendance', 'error');
+            }
+        }
+
+        // Stop attendance
+        async function stopAttendance() {
+            try {
+                const response = await fetch('/stop', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    showNotification('Attendance stopped successfully!', 'success');
+                    updateStatus(false);
+                    loadAttendance();
+                } else {
+                    showNotification(data.message || 'Failed to stop attendance', 'error');
+                }
+            } catch (error) {
+                console.error('Error stopping attendance:', error);
+                showNotification('Failed to stop attendance', 'error');
+            }
+        }
+
+        // Load attendance data
+        async function loadAttendance() {
+            try {
+                const response = await fetch('/attendance');
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    displayAttendance(data.data);
+                    document.getElementById('lastUpdated').textContent = new Date().toLocaleTimeString();
+                } else {
+                    console.error('Error loading attendance:', data.message);
+                }
+            } catch (error) {
+                console.error('Error loading attendance:', error);
+            }
+        }
+
+        // Display attendance data in table
+        function displayAttendance(records) {
+            const tbody = document.getElementById('attendanceBody');
+            const noRecords = document.getElementById('noRecords');
+            const recordCount = document.getElementById('recordCount');
+            
+            tbody.innerHTML = '';
+            recordCount.textContent = records.length;
+            
+            if (records.length === 0) {
+                noRecords.style.display = 'block';
+                return;
+            }
+            
+            noRecords.style.display = 'none';
+            
+            records.forEach((record, index) => {
+                const row = tbody.insertRow();
+                row.innerHTML = `
+                    <td>${index + 1}</td>
+                    <td>${record.Name || 'N/A'}</td>
+                    <td>${record.Time || 'N/A'}</td>
+                `;
+            });
+        }
+
+        // Manual refresh
+        function refreshAttendance() {
+            loadAttendance();
+            showNotification('Attendance data refreshed', 'info');
+        }
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', function() {
+            if (refreshInterval) {
+                clearInterval(refreshInterval);
+            }
+        });
+    </script>
+</body>
+</html>
